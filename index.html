@@ -121,8 +121,8 @@ addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b)re
  render()});
 addEventListener('change',e=>{if(e.target.id==='nx'){noEx=e.target.checked;render()}if(e.target.id==='ng'){ngAll=ngOpen=e.target.checked;render()}if(e.target.closest('#flt')){F=read($('#flt'));if(F.year&&F.month&&!F.month.startsWith(F.year))F.month='';render()}if(e.target.closest('#grp')){by=e.target.value;render()}});
 async function give(name,data){const f=new File([data],name,{type:name.endsWith('csv')?'text/csv':'application/json'});
- if(navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]})}catch(e){}return}
- const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=name;a.click()}
+ if(matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]});return}catch(e){if(e.name==='AbortError')return}}
+ const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=name;document.body.append(a);a.click();a.remove();status(name+' saved. Check your Downloads folder.')}
 addEventListener('change',async e=>{if(e.target.id!=='res')return;try{const d=JSON.parse(await e.target.files[0].text());if(!Object.values(d).every(r=>r&&['s','m','c'].includes(r.k)))throw 0;
  if(!Object.keys(d).every(k=>/^[\w-]+$/.test(k)))throw 0;Object.assign(R,d);save('cfg',cfg().k?cfg():{...cfg(),k:'c'});status('Restored.')}catch(x){status('That file is not a valid backup.')}});
 setInterval(()=>{if(tab=='Now'&&!document.activeElement.matches('select'))render()},30000);
