@@ -21,7 +21,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{text-align:right;
 <script>
 const $=s=>document.querySelector(s),DOW=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
-let R={},tab='Now',edit=null,hide=true,F={},by='game',ready=false;const key='notes-log';
+let R={},tab='Now',edit=null,hide=true,mid=null,F={},by='game',ready=false;const key='notes-log';
 const DEF={start:0,cash:0,chips:0,locs:'Location 1, Location 2, Location 3',games:'NLH $2/$2, PLO, Game 3, Game 4',brk:90,max:6,goal:2000};
 const cfg=()=>({...DEF,...R.cfg}),list=s=>s.split(',').map(x=>x.trim()).filter(Boolean);
 const all=k=>Object.entries(R).filter(([,r])=>r.k===k&&!r.del).map(([id,r])=>({...r,id})).sort((a,b)=>(b.date+(b.start||'')).localeCompare(a.date+(a.start||'')));
@@ -53,7 +53,7 @@ Now(){const c=cfg(),a=all('s').find(s=>s.live);
  ${since>=c.brk?'<p><b>Break due.</b> Has the table changed?</p>':''}${total>=c.max?'<p><b>Time to wrap up.</b></p>':''}
  ${sel('game','Switch to',a.game,list(c.games))}<button class="w" data-a="swap">Change type</button><button class="w" data-a="brk">Took a break</button><button class="w on" data-a="stop">End</button></div>`},
 Log(){if(edit)return form(edit);
- return`<button class="w on" data-a="new" style="margin-bottom:8px">Add past session</button>`+all('s').map(s=>`<div class="c" data-a="open" data-id="${s.id}">${dow(s.date)} ${s.date} ${esc(s.start)}–${esc(s.end)}<br>${esc(s.loc)} · ${esc(s.game)} · ${s.live?'running':s.result===''?'<b>needs result</b>':M(+s.result)}</div>`).join('')},
+ return`<button class="w on" data-a="new" style="margin-bottom:8px">Add past session</button>`+all('s').map(s=>`<div class="c">${dow(s.date)} ${s.date} ${esc(s.start)}–${esc(s.end)}<br>${esc(s.loc)} · ${esc(s.game)} · ${s.live?'running':s.result===''?'<b>needs result</b>':M(+s.result)}<button class="w" data-a="open" data-id="${s.id}">Edit</button></div>`).join('')},
 Stats(){const S=all('s'),uniq=f=>['',...new Set(S.map(f))];
  const A=S.filter(s=>(!F.month||s.date.startsWith(F.month))&&(!F.day||dow(s.date)===F.day)&&(!F.loc||s.loc===F.loc)&&(!F.game||s.game===F.game));
  const x=stats(A),W=side(x.d.filter(s=>s.result>0)),L=side(x.d.filter(s=>s.result<0)),G={};
@@ -62,11 +62,11 @@ Stats(){const S=all('s'),uniq=f=>['',...new Set(S.map(f))];
  return`<div class="c g" id="flt">${sel('month','Month',F.month||'',uniq(s=>s.date.slice(0,7)))}${sel('day','Day',F.day||'',['',...DOW])}${sel('loc','Location',F.loc||'',uniq(s=>s.loc))}${sel('game','Game',F.game||'',uniq(s=>s.game))}</div>
  <div class="c">Net ${M(x.net)} · ${x.d.length} sessions · ${x.h.toFixed(1)} h · Hourly ${x.rate==null?'n/a':M(x.rate)}<table><tr><th></th><th>Wins</th><th>Losses</th></tr>${['Count','Total','Average','Median','Biggest'].map((n,i)=>`<tr><td>${n}</td>${[W,L].map(v=>`<td>${i?M(v[i]):v[i]}</td>`).join('')}</tr>`).join('')}</table></div>
  <div class="c" id="grp">${sel('by','Break down by',by,['game','location','day','month','table mood','focus'])}<table><tr><th></th><th>#</th><th>Net</th><th>Per hr</th></tr>${Object.entries(G).map(([k,a])=>{const y=stats(a);return`<tr><td>${esc(k)}</td><td>${a.length}</td><td>${M(y.net)}</td><td>${y.rate==null?'–':M(y.rate)}</td></tr>`}).join('')}</table></div>`},
-Money(){const c=cfg(),t=totals(),mo=now().date.slice(0,7),mn=stats(all('s').filter(s=>s.date.startsWith(mo))).net;
+Money(){const e=R[mid]||{},c=cfg(),t=totals(),mo=now().date.slice(0,7),mn=stats(all('s').filter(s=>s.date.startsWith(mo))).net;
  return`<div class="c"><table>${[['Bankroll',t.roll],['Cash on hand',c.cash],['Chips on hand',c.chips],['Remaining (bankroll − cash − chips)',t.roll-c.cash-c.chips],['Withdrawn total',t.wd],['Deposits',t.dep],['Cumulative win/loss',t.game],['Non-game total',t.promo],['This month (goal '+money(c.goal)+')',mn]].map(([n,v])=>`<tr><td>${n}</td><td>${M(+v)}</td></tr>`).join('')}</table></div>
  <div class="c g" id="hand">${inp('cash','Cash on hand',c.cash,'number','$')}${inp('chips','Chips on hand',c.chips,'number','$')}<button data-a="hand">Update</button></div>
- <div class="c" id="mv">${sel('type','Entry','Withdrawal',['Withdrawal','Deposit','Promo / non-game'])}${inp('date','Date',now().date,'date')}${inp('amount','Amount','','number')}${inp('note','Note','')}<button class="w on" data-a="addM">Add</button></div>
- <div class="c">${all('m').map(x=>`<p>${x.date} ${x.type} ${M(+x.amount)} ${esc(x.note)} <button data-a="delM" data-id="${x.id}">×</button></p>`).join('')}</div>`},
+ <div class="c" id="mv">${sel('type','Entry',e.type||'Withdrawal',['Withdrawal','Deposit','Promo / non-game'])}${inp('date','Date',e.date||now().date,'date')}${inp('amount','Amount',e.amount??'','number')}${inp('note','Note',e.note??'')}<button class="w on" data-a="addM">${mid?'Save change':'Add'}</button></div>
+ <div class="c">${all('m').map(x=>`<p>${x.date} ${x.type} ${M(+x.amount)} ${esc(x.note)} <button data-a="editM" data-id="${x.id}">Edit</button> <button data-a="delM" data-id="${x.id}">×</button></p>`).join('')}</div>`},
 Setup(){const c=cfg();return`<div class="c" id="set">${inp('locs','Locations (comma separated)',c.locs)}${inp('games','Games (comma separated)',c.games)}${inp('start','Starting bankroll',c.start,'number','$')}${inp('goal','Monthly goal',c.goal,'number','$')}${inp('brk','Break reminder (minutes)',c.brk,'number')}${inp('max','Wrap-up reminder (hours)',c.max,'number')}<button class="w on" data-a="set">Save</button><button class="w" data-a="csv">Export CSV</button><button class="w" data-a="bak">Back up</button><label>Restore a backup (replaces matching records)<input type="file" id="res" accept=".json"></label></div>`}};
 function render(){if(!ready)return;$('#nav').innerHTML=Object.keys(views).map(n=>`<button data-a="tab" data-id="${n}" class="${n==tab?'on':''}">${n}</button>`).join('')+'<button data-a="eye">👁</button>';
  document.body.className=hide?'hide':'';$('#v').innerHTML=views[tab]()}
@@ -75,19 +75,19 @@ const begin=(loc,game,visit,brk)=>{const n=now();save(uid(),{k:'s',...n,end:'',l
 const end=a=>{const{id,...r}=a;save(id,{...r,end:now().start,live:false})};
 const cfgSave=o=>save('cfg',{...cfg(),...o,k:'c'});
 addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,id=b.dataset.id,live=all('s').find(s=>s.live);
- if(a=='tab'){tab=id;edit=null}else if(a=='eye')hide=!hide;
+ if(a=='tab'){tab=id;edit=null;mid=null}else if(a=='editM'){mid=id;scrollTo(0,0)}else if(a=='eye')hide=!hide;
  else if(a=='start'){const v=read($('#n'));cfgSave({last:v});begin(v.loc,v.game)}
  else if(a=='swap'){const g=read($('#n')).game;if(g!==live.game){end(live);begin(live.loc,g,live.visit,live.brk)}}
  else if(a=='brk'){const{id,...r}=live;save(id,{...r,brk:Date.now()})}
  else if(a=='stop')end(live);
  else if(a=='new')edit={id:uid(),k:'s',date:now().date,loc:list(cfg().locs)[0],game:list(cfg().games)[0],result:''};
- else if(a=='open')edit=all('s').find(s=>s.id==id);
+ else if(a=='open'){edit=all('s').find(s=>s.id==id);scrollTo(0,0)}
  else if(a=='close')edit=null;
  else if(a=='saveS'){const v=read($('#f'));if(!v.date)return;if(v.result!=='')v.result=($('#neg').checked||v.result<0?-1:1)*Math.abs(v.result);const{id,...r}=edit;edit=null;save(id,{...r,...v,live:!!r.live&&!v.end})}
  else if(a=='del'||a=='delM'){const k=a=='del'?edit.id:id;if(b.textContent!='Tap again'){b.textContent='Tap again';return}edit=null;save(k,{...R[k],k:R[k]?.k||'s',del:true})}
  else if(a=='hand')cfgSave(read($('#hand')));
  else if(a=='set')cfgSave(read($('#set')));
- else if(a=='addM'){const v=read($('#mv'));if(v.amount)save(uid(),{k:'m',...v,amount:Math.abs(v.amount)})}
+ else if(a=='addM'){const v=read($('#mv'));if(v.amount){const k=mid||uid();mid=null;save(k,{k:'m',...v,amount:Math.abs(v.amount)})}}
  else if(a=='bak')return give('notes-backup.json',JSON.stringify(R));
  else if(a=='csv'){const q=x=>{x=String(x??'');if(/^[=+@]/.test(x))x="'"+x;return'"'+x.replace(/"/g,'""')+'"'};
   const rows=[['Type','Day','Date','Start','End','Hours','Location','Game','Result','NonGame','Amount','Focus','Table','Notes'],...all('s').map(s=>['Session',dow(s.date),s.date,s.start,s.end,hrs(s).toFixed(2),s.loc,s.game,s.result,s.promo,'',s.focus,s.table,s.notes]),...all('m').map(x=>[x.type,dow(x.date),x.date,'','','','','','','',x.amount,'','',x.note])];
