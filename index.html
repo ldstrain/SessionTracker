@@ -1,6 +1,6 @@
 <!doctype html>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Notes</title>
+<title>SessionTracker</title><meta name="apple-mobile-web-app-title" content="SessionTracker">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="robots" content="noindex">
 <style>
 :root{--bg:#f6f6f4;--card:#fff;--fg:#222;--mut:#777;--line:#ddd;--acc:#3d5a80;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
@@ -40,7 +40,7 @@ const sel=(n,l,v,o)=>`<label>${l}<select name="${n}">${[...new Set([...o,v].filt
 const read=el=>Object.fromEntries([...el.querySelectorAll('[name]')].map(i=>[i.name,'m' in i.dataset?num(i.value):i.value]));
 function stats(a){const d=a.filter(s=>s.result!==''&&s.result!=null),net=d.reduce((t,s)=>t+ +s.result,0);
  const timed=d.filter(s=>hrs(s)),h=timed.reduce((t,s)=>t+hrs(s),0);
- return{d,net,h,rate:h?timed.reduce((t,s)=>t+ +s.result,0)/h:null}}
+ return{d,net,h,tn:timed.length,tnet:timed.reduce((t,s)=>t+ +s.result,0),rate:h?timed.reduce((t,s)=>t+ +s.result,0)/h:null}}
 function side(a){const v=a.map(s=>+s.result).sort((x,y)=>x-y),n=v.length,t=v.reduce((x,y)=>x+y,0);
  return[n,t,n?t/n:0,n?(v[(n-1)>>1]+v[n>>1])/2:0,n?(t>0?v[n-1]:v[0]):0]}
 function totals(){const c=cfg(),S=all('s'),X=all('m'),sum=t=>X.filter(x=>x.type===t).reduce((a,x)=>a+ +x.amount,0);
@@ -65,6 +65,13 @@ addEventListener('toggle',e=>{if(e.target.id==='ngd')ngOpen=e.target.open},true)
 const need=s=>!s.live&&(s.result===''||s.result==null||((s.cat||'Regular')==='Regular'&&!hrs(s)));
 let todo=false,ngAll=false,ngOpen=false,noEx=true,noHist=true,LF={},simple=false;try{simple=localStorage.getItem('notes-simple')==='1'}catch(e){}
 const banner=()=>{const n=all('s').filter(need).length;return n?`<button class="w" data-a="todo" style="margin:0 0 8px">⚠ ${n} record(s) need updating</button>`:''};
+const defs=()=>{const c=cfg();return{cat:c.dCat||'Regular',focus:c.dFocus||'-',table:c.dTable||'-'}};
+const first=(want,names)=>{const l=list(names);return l.includes(want)?want:l[0]};
+function applyDefaults(){const c=cfg(),y=c.sYear??'2027';F={year:y==='current'?now().date.slice(0,4):y,loc:c.sLoc??'OP',game:c.sGame??'NLH 2/2',show:c.sShow??'Regular'};noEx=c.xEx!=='No';noHist=c.xHist!=='No'}
+const pick=(n,l,v,o)=>`<label>${l}<select name="${n}">${o.map(([k,t])=>`<option value="${esc(k)}" ${k==v?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`;
+function defaultsForm(){const c=cfg(),same=a=>a.map(x=>[x,x]),L=same(list(c.locs)),G=same(list(c.games)),all_=[['','All']],y=+now().date.slice(0,4);
+return`<h3>New session defaults</h3><div class="g">${pick('dLoc','Location',c.dLoc||'',[['','Last used'],...L])}${pick('dGame','Game',c.dGame||'',[['','Last used'],...G])}${pick('dCat','Counts as',defs().cat,same(['Regular','Excluded','Historical']))}${pick('dFocus','Focus',defs().focus,same(['-','1','2','3','4','5']))}${pick('dTable','Table mood',defs().table,same(['-','Passive','Aggressive','Turned aggressive']))}${pick('mType','Money entry',c.mType||'Withdrawal',same(['Withdrawal','Deposit','Promo / non-game']))}</div>
+<h3>Stats filter defaults</h3><div class="g">${pick('sShow','Show',c.sShow??'Regular',[...all_,...same(['Regular','Excluded','Historical'])])}${pick('sYear','Year',c.sYear??'2027',[...all_,['current','Current year'],...same([y-1,y,y+1,y+2,2027].map(String).filter((v,i,a)=>a.indexOf(v)===i).sort())])}${pick('sLoc','Location',c.sLoc??'OP',[...all_,...L])}${pick('sGame','Game',c.sGame??'NLH 2/2',[...all_,...G])}${pick('xEx','Exclude "Excluded"',c.xEx||'Yes',same(['Yes','No']))}${pick('xHist','Exclude "Historical"',c.xHist||'Yes',same(['Yes','No']))}</div>`}
 const shown=c=>F.show===c?true:c==='Regular'?!F.show:(F.show===''||F.show==='Regular')&&!(c==='Excluded'?noEx:noHist);
 function logList(){const S=all('s'),u=f=>['',...new Set(S.map(f))],cat=s=>s.cat||'Regular';
 const a=S.filter(s=>(!todo||need(s))&&(!LF.year||s.date.startsWith(LF.year))&&(!LF.month||s.date.startsWith(LF.month))&&(!LF.loc||s.loc===LF.loc)&&(!LF.game||s.game===LF.game)&&(!LF.cat||cat(s)===LF.cat));
@@ -76,10 +83,10 @@ return top+a.map(s=>`<div class="c"><b>${dow(s.date)} ${s.date}</b>${need(s)?' <
 const views={
 Now(){return banner()+this.timer()},
 timer(){const c=cfg(),a=all('s').find(s=>s.live);
- if(!a)return`<div class="c" id="n">${sel('loc','Place',list(c.locs).includes(c.last?.loc)?c.last.loc:list(c.locs)[0],list(c.locs))}${sel('game','Type',list(c.games).includes(c.last?.game)?c.last.game:list(c.games)[0],list(c.games))}<button class="w on" data-a="start">Start</button></div>`;
+ if(!a)return`<div class="c" id="n">${sel('loc','Place',first(c.dLoc||c.last?.loc,c.locs),list(c.locs))}${sel('game','Type',first(c.dGame||c.last?.game,c.games),list(c.games))}<button class="w on" data-a="start">Start</button></div>`;
  const m=Math.floor((Date.now()-a.ts)/6e4),since=Math.floor((Date.now()-(a.brk||a.visit))/6e4),total=(Date.now()-a.visit)/36e5;
  return`<div class="c" id="n"><h2>${Math.floor(m/60)}:${pad(m%60)}</h2>${esc(a.loc)} · ${esc(a.game)}
- ${since>=c.brk?'<p><b>Break due.</b> Has the table changed?</p>':''}${total>=c.max?'<p><b>Time to wrap up.</b></p>':''}
+ ${c.rem!=='Off'&&since>=c.brk?'<p><b>Break due.</b> Has the table changed?</p>':''}${c.rem!=='Off'&&total>=c.max?'<p><b>Time to wrap up.</b></p>':''}
  ${sel('game','Switch to',a.game,list(c.games))}<button class="w" data-a="swap">Change type</button><button class="w" data-a="brk">Took a break</button><button class="w on" data-a="stop">End</button></div>`},
 Log(){if(edit)return form(edit);
  return`<button class="w on" data-a="new" style="margin-bottom:8px">Add past session</button><button class="w" data-a="${todo?'showAll':'todo'}" style="margin:0 0 8px">${todo?'Show all':'Show only needs update'}</button>`+logList()},
@@ -92,20 +99,20 @@ Stats(){const S=all('s'),uniq=f=>['',...new Set(S.map(f))];
  const when=d=>ngAll||(!F.year||d.startsWith(F.year))&&(!F.month||d.startsWith(F.month))&&(!F.day||dow(d)===F.day);
  const P=[...S.filter(s=>+s.promo&&when(s.date)&&(ngAll||!F.loc||s.loc===F.loc)).map(s=>[s.date,+s.promo,s.promoNote,s.loc]),...all('m').filter(m=>m.type==='Promo / non-game'&&when(m.date)).map(m=>[m.date,+m.amount,m.note,'–'])].sort((a,b)=>b[0].localeCompare(a[0]));
  return`<div class="c g" id="flt">${sel('show','Show',F.show,['','Regular','Excluded','Historical'])}${sel('year','Year',F.year||'',uniq(s=>s.date.slice(0,4)))}${sel('loc','Location',F.loc||'',uniq(s=>s.loc))}${sel('month','Month',F.month||'',uniq(s=>s.date.slice(0,7)).filter(m=>!F.year||!m||m.startsWith(F.year)))}${sel('game','Game',F.game||'',uniq(s=>s.game))}${sel('day','Day',F.day||'',['',...DOW])}</div>
- <div class="c">Net ${M(x.net)} · ${x.d.length} sessions · ${x.h.toFixed(1)} h · Hourly ${x.rate==null?'n/a':M(x.rate)}<label><input type="checkbox" id="nx" ${noEx?'checked':''} ${F.show==='Excluded'||F.show==='Historical'?'disabled':''} style="display:inline;width:auto"> Exclude "Excluded" sessions</label><label><input type="checkbox" id="nh" ${noHist?'checked':''} ${F.show==='Excluded'||F.show==='Historical'?'disabled':''} style="display:inline;width:auto"> Exclude "Historical" sessions</label><table><tr><th></th><th>Wins</th><th>Losses</th></tr>${['Count','Total','Average','Median','Biggest'].map((n,i)=>`<tr><td>${n}</td>${[W,L].map(v=>`<td>${i?M(v[i]):v[i]}</td>`).join('')}</tr>`).join('')}</table></div>
+ <div class="c">Net ${M(x.net)} · ${x.d.length} sessions · ${x.h.toFixed(1)} h · Per hr ${x.rate==null?'N/A':M(x.rate)}<br><small>Per hr uses ${x.tn} of ${x.d.length} sessions with times${x.tn?': '+M(x.tnet)+' in '+x.h.toFixed(1)+' h':''}</small><label><input type="checkbox" id="nx" ${noEx?'checked':''} ${F.show==='Excluded'||F.show==='Historical'?'disabled':''} style="display:inline;width:auto"> Exclude "Excluded" sessions</label><label><input type="checkbox" id="nh" ${noHist?'checked':''} ${F.show==='Excluded'||F.show==='Historical'?'disabled':''} style="display:inline;width:auto"> Exclude "Historical" sessions</label><table><tr><th></th><th>Wins</th><th>Losses</th></tr>${['Count','Total','Average','Median','Biggest'].map((n,i)=>`<tr><td>${n}</td>${[W,L].map(v=>`<td>${i?M(v[i]):v[i]}</td>`).join('')}</tr>`).join('')}</table></div>
+ <div class="c" id="grp">${sel('by','Break down by',by,['game','location','day','month','table mood','focus'])}<table><tr><th></th><th>#</th><th>Net</th><th>Timed #</th><th>Timed net</th><th>Per hr</th></tr>${Object.entries(G).map(([k,a])=>{const y=stats(a);return`<tr><td>${esc(k)}</td><td>${a.length}</td><td>${M(y.net)}</td><td>${y.tn}</td><td>${y.tn?M(y.tnet):'–'}</td><td>${y.rate==null?'N/A':M(y.rate)}</td></tr>`}).join('')}</table><small>Net counts every session. Per hr = Timed net ÷ hours, using only sessions with start and end times.</small></div>
  <div class="c"><b>Non-game</b> ${M(P.reduce((t,p)=>t+p[1],0))} · ${P.length} entries<br><label><input type="checkbox" id="ng" ${ngAll?'checked':''} style="display:inline;width:auto"> Show all entries (ignore filters)</label>
- <details id="ngd" ${ngOpen?'open':''}><summary>List entries</summary><table><tr><th>Date</th><th>Place</th><th>Amount</th><th>Note</th></tr>${P.map(p=>`<tr><td>${p[0]}</td><td>${esc(p[3])}</td><td>${M(p[1])}</td><td class="t">${esc(p[2])}</td></tr>`).join('')}</table></details></div>
- <div class="c" id="grp">${sel('by','Break down by',by,['game','location','day','month','table mood','focus'])}<table><tr><th></th><th>#</th><th>Net</th><th>Per hr</th></tr>${Object.entries(G).map(([k,a])=>{const y=stats(a);return`<tr><td>${esc(k)}</td><td>${a.length}</td><td>${M(y.net)}</td><td>${y.rate==null?'–':M(y.rate)}</td></tr>`}).join('')}</table></div>`},
+ <details id="ngd" ${ngOpen?'open':''}><summary>List entries</summary><table><tr><th>Date</th><th>Place</th><th>Amount</th><th>Note</th></tr>${P.map(p=>`<tr><td>${p[0]}</td><td>${esc(p[3])}</td><td>${M(p[1])}</td><td class="t">${esc(p[2])}</td></tr>`).join('')}</table></details></div>`},
 Money(){const e=R[mid]||{},c=cfg(),t=totals(),mo=now().date.slice(0,7),mn=stats(all('s').filter(s=>s.date.startsWith(mo))).net;
  return`<div class="c"><table>${[['Cumulative win/loss',t.game],['&emsp;of which Excluded',stats(all('s').filter(s=>s.cat==='Excluded')).net],['&emsp;of which Historical',stats(all('s').filter(s=>s.cat==='Historical')).net],['Non-game total',t.promo],['Deposits (incl. starting bankroll)',t.dep+ +c.start],['Withdrawn',t.wd],['This month',mn],['Bankroll',t.roll]].map(([n,v])=>`<tr><td>${n}</td><td>${M(+v)}</td></tr>`).join('')}</table></div>
  <div class="c g3 eq" id="hand">${inp('cash','Cash on hand',c.cash,'number','$')}${inp('chips','Chips on hand',c.chips,'number','$')}<label class="$">Remaining<input id="rem" readonly tabindex="-1" value="${money(t.roll-c.cash-c.chips)}"></label></div>
- <div class="c" id="mv">${sel('type','Entry',e.type||'Withdrawal',['Withdrawal','Deposit','Promo / non-game'])}${inp('date','Date',e.date||now().date,'date')}${inp('amount','Amount',e.amount??'','number')}${inp('note','Note',e.note??'')}<button class="w on" data-a="addM">${mid?'Save change':'Add'}</button></div>
+ <div class="c" id="mv">${sel('type','Entry',e.type||c.mType||'Withdrawal',['Withdrawal','Deposit','Promo / non-game'])}${inp('date','Date',e.date||now().date,'date')}${inp('amount','Amount',e.amount??'','number')}${inp('note','Note',e.note??'')}<button class="w on" data-a="addM">${mid?'Save change':'Add'}</button></div>
  <div class="c">${all('m').map(x=>`<p>${x.date} ${x.type} ${M(+x.amount)} ${esc(x.note)} <button data-a="editM" data-id="${x.id}">Edit</button> <button data-a="delM" data-id="${x.id}">×</button></p>`).join('')}</div>`},
-Setup(){const c=cfg();return`<div class="c" id="set">${inp('locs','Locations (comma separated)',c.locs)}${inp('games','Games (comma separated)',c.games)}${inp('start','Starting bankroll',c.start,'number','$')}${inp('goal','Monthly goal',c.goal,'number','$')}${inp('brk','Break reminder (minutes)',c.brk,'number')}${inp('max','Wrap-up reminder (hours)',c.max,'number')}<button class="w on" data-a="set">Save</button><button class="w" data-a="csv">Export CSV</button><button class="w" data-a="bak">Back up</button><label>Restore a backup (replaces matching records)<input type="file" id="res" accept=".json"></label></div>`}};
+Setup(){const c=cfg();return`<div class="c" id="set">${inp('locs','Locations (comma separated)',c.locs)}${inp('games','Games (comma separated)',c.games)}${inp('start','Starting bankroll',c.start,'number','$')}${inp('goal','Monthly goal',c.goal,'number','$')}${inp('brk','Break reminder (minutes)',c.brk,'number')}${inp('max','Wrap-up reminder (hours)',c.max,'number')}<label>Break and wrap-up reminders<select name="rem"><option ${c.rem==='Off'?'':'selected'}>On</option><option ${c.rem==='Off'?'selected':''}>Off</option></select></label>${defaultsForm()}<button class="w on" data-a="set">Save</button><button class="w" data-a="csv">Export CSV</button><button class="w" data-a="bak">Back up</button><label>Restore a backup (replaces matching records)<input type="file" id="res" accept=".json"></label></div>`}};
 function render(){if(!ready)return;$('#nav').innerHTML=Object.keys(views).filter(n=>n!=='timer').map(n=>`<button data-a="tab" data-id="${n}" class="${n==tab?'on':''}">${n}</button>`).join('')+'<button data-a="eye">👁</button>';
  document.body.className=hide?'hide':'';$('#v').innerHTML=views[tab]();calc()}
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-const begin=(loc,game,visit,brk,date)=>{const n=now();save(uid(),{k:'s',...n,date:date||n.date,end:'',loc,game,result:'',live:true,visit:visit||n.ts,...(brk&&{brk})})};
+const begin=(loc,game,visit,brk,date)=>{const n=now();save(uid(),{k:'s',...defs(),...n,date:date||n.date,end:'',loc,game,result:'',live:true,visit:visit||n.ts,...(brk&&{brk})})};
 const end=a=>{const{id,...r}=a;save(id,{...r,end:now().start,live:false})};
 const cfgSave=o=>save('cfg',{...cfg(),...o,k:'c'});
 addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,id=b.dataset.id,live=all('s').find(s=>s.live);
@@ -114,25 +121,26 @@ addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b)re
  else if(a=='swap'){const g=read($('#n')).game;if(g!==live.game){end(live);begin(live.loc,g,live.visit,live.brk,live.date)}}
  else if(a=='brk'){const{id,...r}=live;save(id,{...r,brk:Date.now()})}
  else if(a=='stop')end(live);
- else if(a=='new')edit={id:uid(),k:'s',date:now().date,loc:list(cfg().locs)[0],game:list(cfg().games)[0],result:''};
+ else if(a=='new')edit={id:uid(),k:'s',date:now().date,loc:first(cfg().dLoc,cfg().locs),game:first(cfg().dGame,cfg().games),...defs(),result:''};
  else if(a=='open'){tab='Log';edit=all('s').find(s=>s.id==id);scrollTo(0,0)}
  else if(a=='close')edit=null;
  else if(a=='saveS'){const v=read($('#f'));if(!v.date)return;if(v.result!=='')v.result=($('#neg').checked||v.result<0?-1:1)*Math.abs(v.result);const{id,...r}=edit;edit=null;save(id,{...r,...v,live:!!r.live&&!v.end})}
  else if(a=='del'||a=='delM'){const k=a=='del'?edit.id:id;if(b.textContent!='Tap again'){b.textContent='Tap again';return}edit=null;save(k,{...R[k],k:R[k]?.k||'s',del:true})}
-  else if(a=='set')cfgSave(read($('#set')));
+  else if(a=='set'){cfgSave(read($('#set')));applyDefaults();status('Settings saved.')}
  else if(a=='addM'){const v=read($('#mv'));if(v.amount){const k=mid||uid();mid=null;save(k,{k:'m',...v,amount:Math.abs(v.amount)})}}
- else if(a=='bak')return give('notes-backup.json',JSON.stringify(R));
+ else if(a=='bak')return give(fname('backup','json'),JSON.stringify(R));
  else if(a=='csv'){const q=x=>{x=String(x??'');if(/^[=+@]/.test(x))x="'"+x;return'"'+x.replace(/"/g,'""')+'"'};
   const rows=[['Type','Day','Date','Start','End','Hours','Location','Game','Result','NonGame','Amount','Focus','Table','Notes','CountsAs','NonGameNote'],...all('s').map(s=>['Session',dow(s.date),s.date,s.start,s.end,hrs(s).toFixed(2),s.loc,s.game,s.result,s.promo,'',s.focus,s.table,s.notes,s.cat||'Regular',s.promoNote]),...all('m').map(x=>[x.type,dow(x.date),x.date,'','','','','','','',x.amount,'','',x.note,'',''])];
-  return give('sessions.csv',rows.map(r=>r.map(q).join(',')).join('\n'))}
+  return give(fname('export','csv'),rows.map(r=>r.map(q).join(',')).join('\n'))}
  render()});
 addEventListener('change',e=>{if(e.target.id==='nh'){noHist=e.target.checked;render()}if(e.target.closest('#lf')){LF=read($('#lf'));if(LF.year&&LF.month&&!LF.month.startsWith(LF.year))LF.month='';render()}if(e.target.id==='sv'){simple=e.target.checked;try{localStorage.setItem('notes-simple',simple?'1':'')}catch(x){}render()}if(e.target.id==='nx'){noEx=e.target.checked;render()}if(e.target.id==='ng'){ngAll=ngOpen=e.target.checked;render()}if(e.target.closest('#flt')){F=read($('#flt'));if(F.year&&F.month&&!F.month.startsWith(F.year))F.month='';render()}if(e.target.closest('#grp')){by=e.target.value;render()}});
+const fname=(k,x)=>{const d=new Date;return'session_tracker_'+k+'_'+d.getFullYear()+[d.getMonth()+1,d.getDate(),d.getHours(),d.getMinutes(),d.getSeconds()].map(pad).join('')+'.'+x};
 async function give(name,data){const f=new File([data],name,{type:name.endsWith('csv')?'text/csv':'application/json'});
  if(matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]});return}catch(e){if(e.name==='AbortError')return}}
  const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=name;document.body.append(a);a.click();a.remove();status(name+' saved. Check your Downloads folder.')}
 addEventListener('change',async e=>{if(e.target.id!=='res')return;try{const d=JSON.parse(await e.target.files[0].text());if(!Object.values(d).every(r=>r&&['s','m','c'].includes(r.k)))throw 0;
- if(!Object.keys(d).every(k=>/^[\w-]+$/.test(k)))throw 0;Object.assign(R,d);save('cfg',cfg().k?cfg():{...cfg(),k:'c'});status('Restored.')}catch(x){status('That file is not a valid backup.')}});
+ if(!Object.keys(d).every(k=>/^[\w-]+$/.test(k)))throw 0;Object.assign(R,d);save('cfg',cfg().k?cfg():{...cfg(),k:'c'});applyDefaults();render();status('Restored.')}catch(x){status('That file is not a valid backup.')}});
 setInterval(()=>{if(tab=='Now'&&!document.activeElement.matches('select'))render()},30000);
-try{R=JSON.parse(localStorage.getItem(key))||{};ready=true;status('');render()}catch(e){status('Saved data could not be read. Nothing has been overwritten.')}
+try{R=JSON.parse(localStorage.getItem(key))||{};ready=true;applyDefaults();status('');render()}catch(e){status('Saved data could not be read. Nothing has been overwritten.')}
 navigator.storage?.persist?.();navigator.serviceWorker?.register('sw.js');
 </script>
